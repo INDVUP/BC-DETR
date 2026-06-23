@@ -1,0 +1,16 @@
+# DeepPCB dataset configuration
+# Update path according to your local environment.
+
+path: .
+train: images/train
+val: images/val
+test: images/test
+
+nc: 6
+names:
+  0: open
+  1: short
+  2: mouse_bite
+  3: spur
+  4: copper
+  5: pin_hole
