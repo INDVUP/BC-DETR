@@ -85,22 +85,29 @@ class CGLU(nn.Module):
     """
     Convolutional gated linear unit.
 
-    It constructs a value branch and a spatially modulated gate branch:
-    value * SiLU(DWConv(gate)), followed by an output projection.
+    The first hidden branch uses depthwise convolution and GELU.
+    The projected product is added to the CGLU input.
     """
 
     def __init__(self, channels: int):
         super().__init__()
-        self.value_proj = nn.Conv2d(channels, channels, kernel_size=1, stride=1, padding=0, bias=True)
-        self.gate_proj = nn.Conv2d(channels, channels, kernel_size=1, stride=1, padding=0, bias=True)
-        self.gate_dwconv = nn.Conv2d(channels, channels, kernel_size=3, stride=1, padding=1, groups=channels, bias=True)
-        self.act = nn.SiLU()
-        self.out_proj = nn.Conv2d(channels, channels, kernel_size=1, stride=1, padding=0, bias=True)
+        hidden_features = int(2 * channels / 3)
+        self.fc1 = nn.Conv2d(channels, hidden_features * 2, 1)
+        self.dwconv = nn.Sequential(
+            nn.Conv2d(hidden_features, hidden_features, 3, 1, 1, groups=hidden_features, bias=True),
+            nn.GELU(),
+        )
+        self.fc2 = nn.Conv2d(hidden_features, channels, 1)
+        self.drop = nn.Dropout(0.0)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        value = self.value_proj(x)
-        gate = self.act(self.gate_dwconv(self.gate_proj(x)))
-        return self.out_proj(value * gate)
+        x_shortcut = x
+        x, v = self.fc1(x).chunk(2, dim=1)
+        x = self.dwconv(x) * v
+        x = self.drop(x)
+        x = self.fc2(x)
+        x = self.drop(x)
+        return x_shortcut + x
 
 
 class FasterCGLU(nn.Module):
